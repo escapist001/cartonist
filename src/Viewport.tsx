@@ -11,7 +11,9 @@ import {
   PanelsTopLeft,
   Maximize2,
   Minimize2,
+  ImagePlus,
 } from 'lucide-react'
+import { PanelMap, panelName } from './PanelEditor.tsx'
 import { type Artwork, type Face, type Net } from './types.ts'
 import { toSvg } from './output.ts'
 import type { createStage } from './stage.ts'
@@ -21,8 +23,9 @@ type Props = {
   t: (en: string, ru: string) => string
   full: boolean
   expand: () => void
+  edit: (face: Face) => void
 }
-export function Viewport({ net, art, t, full, expand }: Props) {
+export function Viewport({ net, art, t, full, expand, edit }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const stage = useRef<ReturnType<typeof createStage> | null>(null)
   const [mounted, ready] = useState(false)
@@ -30,10 +33,12 @@ export function Viewport({ net, art, t, full, expand }: Props) {
   const [flat, showFlat] = useState(false)
   const [print, setPrint] = useState('')
   const [face, setFace] = useState<Face | null>(null)
+  const [picked, pick] = useState<Face | null>(null)
   const [fold, setFold] = useState(100)
   const folded = useRef(true)
   const [running, run] = useState(false)
   const raf = useRef(0)
+  const destination = useRef<number | null>(null)
   const previous = useRef<Net | null>(null)
   const faces: Partial<Record<Face, string>> = {
     front: t('Front', 'Лицевая'),
@@ -49,6 +54,7 @@ export function Viewport({ net, art, t, full, expand }: Props) {
       .then(({ createStage }) => {
         if (!active) return
         stage.current = createStage(canvas.current!, (id) => {
+          pick(id)
           if (folded.current && faces[id]) {
             setFace(id)
             stage.current?.face(id)
@@ -82,11 +88,13 @@ export function Viewport({ net, art, t, full, expand }: Props) {
     setPrint(url)
     return () => URL.revokeObjectURL(url)
   }, [flat, net, art])
-  function halt() {
+  function halt(pause = false) {
+    if (!pause) destination.current = null
     cancelAnimationFrame(raf.current)
     run(false)
   }
   function move(x: number) {
+    pick(null)
     folded.current = x === 100
     setFace(null)
     setFold(x)
@@ -94,21 +102,26 @@ export function Viewport({ net, art, t, full, expand }: Props) {
   }
   function animate() {
     if (running) {
-      halt()
+      halt(true)
       return
     }
-    const end = fold > 50 ? 0 : 100
+    const end = destination.current ?? (fold > 50 ? 0 : 100)
+    destination.current = null
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
       move(end)
       return
     }
     const start = performance.now()
+    destination.current = end
     run(true)
     function step(now: number) {
       const u = Math.min(1, (now - start) / Math.max(500, Math.abs(end - fold) * 20))
       move(Math.round(fold + (end - fold) * u * u * (3 - 2 * u)))
       if (u < 1) raf.current = requestAnimationFrame(step)
-      else run(false)
+      else {
+        destination.current = null
+        run(false)
+      }
     }
     raf.current = requestAnimationFrame(step)
   }
@@ -168,7 +181,12 @@ export function Viewport({ net, art, t, full, expand }: Props) {
       </div>
       {flat && (
         <div className="sheet">
-          {print && <img src={print} alt={toggle} />}
+          {print && (
+            <div className="sheet-surface">
+              <img src={print} alt={toggle} />
+              <PanelMap net={net} select={edit} t={t} />
+            </div>
+          )}
           <div className="key">
             <span>
               {net.width} × {net.height} {t('mm', 'мм')}
@@ -176,6 +194,10 @@ export function Viewport({ net, art, t, full, expand }: Props) {
             <span>{t('Cut', 'Рез')}</span>
             <span>{t('Fold', 'Сгиб')}</span>
           </div>
+          <button className="sheet-edit" onClick={() => edit('front')}>
+            <ImagePlus />
+            {t('Select a panel to add an image', 'Выбери деталь для картинки')}
+          </button>
           {fallback && (
             <p>
               {t(
@@ -188,11 +210,18 @@ export function Viewport({ net, art, t, full, expand }: Props) {
       )}
       {!flat && (
         <div className="transport">
+          {picked && !running && (
+            <button className="selected-panel" onClick={() => edit(picked)}>
+              <ImagePlus />
+              {t('Edit', 'Изменить')} · {panelName(picked, t)}
+            </button>
+          )}
           <div className="angle">
             <button
               className={!face ? 'on' : ''}
               onClick={() => {
                 setFace(null)
+                pick(null)
                 stage.current?.reset()
               }}
               aria-label={t('Perspective', 'Перспектива')}
@@ -207,6 +236,7 @@ export function Viewport({ net, art, t, full, expand }: Props) {
                   halt()
                   move(100)
                   setFace(f)
+                  pick(f)
                   stage.current?.face(f)
                 }}
               >

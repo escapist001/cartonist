@@ -15,6 +15,8 @@ import {
   Printer,
   Scissors,
   PackageOpen,
+  ChevronRight,
+  PanelsTopLeft,
 } from 'lucide-react'
 import {
   type Project,
@@ -27,7 +29,12 @@ import {
   parseProject,
   fromHash,
   toHash,
+  hasImages,
+  maxProjectBytes,
 } from './project.ts'
+import type { Face } from './types.ts'
+import { loadDraft, saveDraft } from './storage.ts'
+import { PanelEditor, panelImages, panelName } from './PanelEditor.tsx'
 import { makeNet } from './net.ts'
 import { fitA4 } from './fit.ts'
 import { printArt, picture, upload, font } from './artwork.ts'
@@ -35,7 +42,6 @@ import { pageCount, toSvg, toPdf } from './output.ts'
 import { Viewport } from './Viewport.tsx'
 import './style.css'
 
-const draft = 'cartonist.draft.1'
 function read(key: string) {
   try {
     return localStorage.getItem(key)
@@ -44,7 +50,6 @@ function read(key: string) {
   }
 }
 const incoming = fromHash(location.hash.slice(1))
-const initial = incoming ?? parseProject(read(draft) ?? '') ?? start
 function download(data: Blob, name: string) {
   const url = URL.createObjectURL(data)
   const a = document.createElement('a')
@@ -66,7 +71,10 @@ function Dialog({ close, title, children }: { close: () => void; title: string; 
     <dialog
       ref={ref}
       aria-labelledby="dialogtitle"
-      onCancel={close}
+      onCancel={(event) => {
+        event.preventDefault()
+        close()
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) close()
       }}
@@ -83,7 +91,7 @@ function Dialog({ close, title, children }: { close: () => void; title: string; 
     </dialog>
   )
 }
-function App() {
+function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean }) {
   const [p, set] = useState(initial)
   const [ru, language] = useState(() =>
     read('cartonist.lang') ? read('cartonist.lang') === 'ru' : navigator.language.startsWith('ru'),
@@ -91,6 +99,7 @@ function App() {
   const t = (en: string, ruText: string) => (ru ? ruText : en)
   const [full, focus] = useState(false)
   const [loading, busy] = useState(false)
+  const reading = useRef(false)
   const [error, warn] = useState('')
   const [notice, notify] = useState(
     location.hash
@@ -99,7 +108,38 @@ function App() {
         : t('Invalid link. Opened local draft.', 'Некорректная ссылка. Открыт черновик.')
       : '',
   )
-  const [saved, save] = useState<boolean | null>(null)
+  const [saved, save] = useState<'shared' | 'saving' | 'saved' | 'error' | 'new'>(
+    incoming ? 'shared' : loadFailed ? 'error' : initial === start ? 'new' : 'saved',
+  )
+  const [editing, edit] = useState<Face | null>(null)
+  const [images, setImages] = useState(new Map<string, HTMLImageElement>())
+  const rendered = useRef(images)
+  const [unreadable, setUnreadable] = useState<string[]>([])
+  const [missingMotif, setMissingMotif] = useState('')
+  const panelSources = useMemo(
+    () => Array.from(new Set(Object.values(p.panels ?? {}).map((item) => item.src))),
+    [p.panels],
+  )
+  useEffect(() => {
+    let active = true
+    panelImages(panelSources, rendered.current, true)
+      .then((next) => {
+        if (active) {
+          setUnreadable(panelSources.filter((src) => !next.has(src)))
+          rendered.current = next
+          setImages(next)
+        }
+      })
+      .catch(() => {
+        if (active)
+          notify(
+            t('Could not read one of the panel images.', 'Не удалось открыть картинку на одной из деталей.'),
+          )
+      })
+    return () => {
+      active = false
+    }
+  }, [panelSources])
   const [format, choose] = useState<'a4' | 'sheet' | 'svg' | 'png' | 'json'>('a4')
   const [printArtwork, print] = useState(true)
   const [modal, open] = useState<'export' | 'share' | 'guide' | null>(null)
@@ -116,14 +156,17 @@ function App() {
   useEffect(() => {
     let active = true
     setImg(null)
+    setMissingMotif('')
     if (source)
       picture(source)
         .then((v) => {
           if (active) setImg(v)
         })
         .catch(() => {
-          if (active)
+          if (active) {
+            setMissingMotif(source)
             notify(t('Image unavailable. Choose a different one.', 'Картинка недоступна. Выбери другую.'))
+          }
         })
     return () => {
       active = false
@@ -137,8 +180,13 @@ function App() {
     ]).finally(() => setFonts(true))
   }, [])
   const art = useMemo(
-    () => (!fonts || (source && !img) ? null : printArt(p, net, img)),
-    [fonts, img, net, p, source],
+    () =>
+      !fonts ||
+      (source && missingMotif !== source && (!img || img.getAttribute('src') !== source)) ||
+      !panelSources.every((s) => images.has(s) || unreadable.includes(s))
+        ? null
+        : printArt(p, net, source ? img : null, 7, images),
+    [fonts, img, net, p, source, images, panelSources, unreadable, missingMotif],
   )
   useEffect(() => {
     document.documentElement.lang = ru ? 'ru' : 'en'
@@ -152,19 +200,42 @@ function App() {
     return () => clearTimeout(i)
   }, [notice])
   useEffect(() => {
-    if (incoming === p && !permanent) {
-      save(null)
-      return
+    if (!permanent) return
+    save('saving')
+    let active = true
+    let pending = true
+    function flush() {
+      if (!pending) return
+      pending = false
+      void saveDraft(p).then(
+        () => {
+          if (active) save('saved')
+        },
+        () => {
+          if (active) {
+            save('error')
+            notify(
+              t(
+                'Storage full or unavailable. Download your project file.',
+                'Хранилище недоступно. Скачай файл проекта.',
+              ),
+            )
+          }
+        },
+      )
     }
-    const id = setTimeout(() => {
-      try {
-        localStorage.setItem(draft, serialize(p))
-        save(true)
-      } catch {
-        save(false)
-      }
-    }, 180)
-    return () => clearTimeout(id)
+    const id = setTimeout(flush, 150)
+    const onHide = () => {
+      if (document.hidden) flush()
+    }
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      active = false
+      clearTimeout(id)
+      document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('pagehide', flush)
+    }
   }, [p, permanent])
   function close() {
     open(null)
@@ -192,7 +263,8 @@ function App() {
   }
   useEffect(() => {
     function keys(e: KeyboardEvent) {
-      if (modal || e.target instanceof HTMLInputElement || !(e.ctrlKey || e.metaKey)) return
+      if (modal || editing || loading || e.target instanceof HTMLInputElement || !(e.ctrlKey || e.metaKey))
+        return
       if (e.key.toLowerCase() === 'z') {
         e.preventDefault()
         travel(e.shiftKey)
@@ -212,7 +284,7 @@ function App() {
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
-  const link = p.image ? '' : location.origin + location.pathname + '#' + toHash(p)
+  const link = hasImages(p) ? '' : location.origin + location.pathname + '#' + toHash(p)
   async function saveFile() {
     busy(true)
     warn('')
@@ -228,7 +300,7 @@ function App() {
         if (!blob) throw Error()
         download(blob, name + '.png')
       } else {
-        const layers = printArtwork ? printArt(p, net, img, 11.82) : null
+        const layers = printArtwork ? printArt(p, net, img, 11.82, images) : null
         if (format === 'svg')
           download(new Blob([toSvg(net, layers)], { type: 'image/svg+xml' }), name + '.svg')
         else
@@ -250,13 +322,21 @@ function App() {
     }
   }
   async function fileRead(file: File, design: boolean) {
+    if (reading.current || loading) return
+    reading.current = true
     busy(true)
     try {
       if (design) {
-        if (file.size > 3000000) throw Error()
+        if (file.size > maxProjectBytes) throw Error()
         const loaded = parseProject(await file.text())
         if (!loaded) throw Error()
         if (loaded.image) await picture(loaded.image)
+        const loadedImages = await panelImages(
+          Object.values(loaded.panels ?? {}).map((v) => v.src),
+          images,
+        )
+        rendered.current = loadedImages
+        setImages(loadedImages)
         change(loaded)
         notify(
           t(
@@ -272,6 +352,7 @@ function App() {
           : t('Use a JPG, WebP or PNG up to 8 MB.', 'Выбери JPG, WebP или PNG до 8 МБ.'),
       )
     } finally {
+      reading.current = false
       busy(false)
     }
   }
@@ -291,6 +372,8 @@ function App() {
     json: t('Project file', 'Файл проекта'),
   }
   const exporting = t('Export', 'Экспорт')
+  const damaged = net.panels.find(({ id }) => unreadable.includes(p.panels?.[id]?.src ?? ''))
+  const missing = damaged || !!missingMotif
   const a4 = pageCount(net)
   const fit = useMemo(() => fitA4(p), [net])
   const end = () => {
@@ -305,9 +388,13 @@ function App() {
         </div>
         <span className="divider" />
         <div className="status">
-          {saved === null ? (
+          {saved === 'shared' ? (
             t('Shared design', 'По ссылке')
-          ) : saved ? (
+          ) : saved === 'new' ? (
+            t('New design', 'Новый макет')
+          ) : saved === 'saving' ? (
+            t('Saving…', 'Сохраняем…')
+          ) : saved === 'saved' ? (
             <>
               <Check />
               {t('Saved locally', 'Сохранено')}
@@ -316,7 +403,7 @@ function App() {
             t('Session only', 'До закрытия')
           )}
         </div>
-        <div className="head-actions">
+        <div className="head-actions" inert={loading}>
           <button
             className="iconbtn"
             title={t('Undo', 'Отменить')}
@@ -365,8 +452,17 @@ function App() {
           </button>
         </div>
       </header>
-      <main>
-        <Viewport net={net} art={art} t={t} full={full} expand={() => focus(!full)} />
+      <main inert={loading} aria-busy={loading}>
+        <Viewport
+          net={net}
+          art={art}
+          t={t}
+          full={full}
+          expand={() => focus(!full)}
+          edit={(id) => {
+            if (art && !loading) edit(id)
+          }}
+        />
         <aside
           onBlur={end}
           onPointerUp={(e) => {
@@ -439,9 +535,31 @@ function App() {
               <h2>{t('Artwork', 'Оформление')}</h2>
               <button className="textbtn" onClick={() => artFile.current?.click()} disabled={loading}>
                 <Upload />
-                {t('Upload', 'Загрузить')}
+                {t('Upload motif', 'Загрузить мотив')}
               </button>
             </div>
+            <button
+              type="button"
+              className="edit-panels"
+              disabled={!art || loading}
+              onClick={() => edit(damaged?.id ?? 'front')}
+            >
+              <PanelsTopLeft />
+              {t('Images by panel', 'Картинки по деталям')}
+              <span>
+                {Object.keys(p.panels ?? {}).length} / {net.panels.length}
+              </span>
+              <ChevronRight />
+            </button>
+            {missing && (
+              <p role="alert">
+                {t(
+                  'Replace the unreadable image before printing. ',
+                  'Перед печатью замени повреждённую картинку. ',
+                )}
+                {damaged ? panelName(damaged.id, t) : t('Motif', 'Рисунок')}
+              </p>
+            )}
             <div className="palette">
               {(Object.keys(colors) as (keyof typeof colors)[]).map((k) => (
                 <label key={k}>
@@ -554,19 +672,41 @@ function App() {
           e.target.value = ''
         }}
       />
-      {notice && (
+      {loading && !modal && (
+        <div className="toast" role="status">
+          {t('Reading file…', 'Открываем файл…')}
+        </div>
+      )}
+      {notice && !loading && (
         <div className="toast" role="status">
           {notice}
         </div>
       )}
+      {editing && (
+        <PanelEditor
+          net={net}
+          initial={editing}
+          project={p}
+          motif={img}
+          loaded={images}
+          t={t}
+          cancel={() => edit(null)}
+          apply={(panels, cache) => {
+            rendered.current = cache
+            setImages(cache)
+            patch({ panels })
+            edit(null)
+          }}
+        />
+      )}
       {modal === 'share' && (
         <Dialog close={close} title={t('Share design', 'Поделиться')}>
-          {p.image ? (
+          {hasImages(p) ? (
             <>
               <p>
                 {t(
-                  'Your image stays private. Send a project file to share the artwork and measurements together.',
-                  'Картинка остаётся на устройстве. Чтобы передать её вместе с размерами, сохрани файл проекта.',
+                  'Your images stay on this device. Send a project file to share all the artwork and measurements together.',
+                  'Картинки остаются на устройстве. Чтобы передать их вместе с размерами, сохрани файл проекта.',
                 )}
               </p>
               <button
@@ -616,6 +756,12 @@ function App() {
       )}
       {modal === 'guide' && (
         <Dialog close={close} title={t('Make a paper prototype', 'Бумажный прототип')}>
+          <p>
+            {t(
+              'Select a panel on the dieline or open Images by panel. Add a photo or logo, drag it into place and apply. Export a project file to keep an editable copy.',
+              'Нажми на деталь развёртки или выбери «Картинки по деталям». Загрузи фото или логотип, передвинь его и нажми «Применить». Сохрани файл проекта, чтобы вернуться к редактированию.',
+            )}
+          </p>
           <p>
             {t(
               'Set dimensions in millimetres. Rotate the model by dragging. Slide from 100% to 0% to see all thirteen panels unfold. Select Dieline to inspect the cut and fold paths.',
@@ -693,12 +839,24 @@ function App() {
                         'Прозрачное изображение текущего ракурса 3D.',
                       )
                     : t(
-                        'Editable Cartonist file with your uploaded image.',
-                        'Редактируемый проект с твоей картинкой.',
+                        'Editable Cartonist file with all your images.',
+                        'Редактируемый проект со всеми картинками.',
                       )}
           </p>
           {error && <p role="alert">{error}</p>}
-          <button className="primary" disabled={loading || !art} onClick={saveFile}>
+          {missing && format !== 'json' && (
+            <p role="alert">
+              {t(
+                'An image is missing. Save a project file or replace the image.',
+                'Не хватает картинки. Сохрани файл проекта или замени картинку.',
+              )}
+            </p>
+          )}
+          <button
+            className="primary"
+            disabled={loading || ((!art || !!missing) && format !== 'json')}
+            onClick={saveFile}
+          >
             <Download />
             {loading ? t('Preparing…', 'Готовим…') : t('Download', 'Скачать')}
           </button>
@@ -707,4 +865,22 @@ function App() {
     </div>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+async function mount() {
+  let loadFailed = false
+  const initial =
+    incoming ??
+    (await loadDraft().catch(() => {
+      loadFailed = true
+      return null
+    })) ??
+    start
+  createRoot(document.getElementById('root')!).render(<App initial={initial} loadFailed={loadFailed} />)
+}
+void mount()
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {
+      // Приватное окно может запретить автономный режим. Сеть и экспорт по-прежнему работают.
+    })
+  })
+}

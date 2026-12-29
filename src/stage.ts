@@ -351,6 +351,7 @@ export function createStage(canvas: HTMLCanvasElement, onSelect: (face: Face) =>
   function setArt(art: Artwork) {
     for (const { panel, texture } of leaves) {
       const next = art[panel.id]
+      if (next === texture.image) continue
       if (next.width !== texture.image.width || next.height !== texture.image.height) texture.dispose()
       texture.image = next
       texture.needsUpdate = true

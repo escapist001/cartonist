@@ -1,4 +1,5 @@
-import type { Size } from './types.ts'
+import { makeNet } from './net.ts'
+import type { Face, Size } from './types.ts'
 export const templates = [
   {
     title: 'Yuzu',
@@ -37,20 +38,66 @@ export const templates = [
     accent: '#70a644',
   },
 ]
-export type Project = Size & (typeof templates)[number] & { template: number; scale: number; image?: string }
+export type Placement = {
+  src: string
+  fit: 'cover' | 'contain'
+  zoom: number
+  x: number
+  y: number
+  rotation: 0 | 90 | 180 | 270
+  background?: 'paper' | 'design'
+}
+export type Project = Size &
+  (typeof templates)[number] & {
+    template: number
+    scale: number
+    image?: string
+    panels?: Partial<Record<Face, Placement>>
+  }
 export const start: Project = { ...templates[0], w: 76, d: 43, h: 125, template: 0, scale: 100 }
+// Тринадцать отдельных изображений и общий мотив должны помещаться в один переносимый файл.
+export const maxImageLength = 2_900_000
+export const maxProjectBytes = 42_000_000
+const faces = new Set<string>(makeNet(start).panels.map(({ id }) => id))
 export const limits = { w: [28, 155], d: [18, 110], h: [50, 245], scale: [50, 145] } as const
 export const textLimits = { title: 22, brand: 34, sub: 45, note: 45 }
 export function normalize(key: keyof typeof limits, x: number) {
   const [a, b] = limits[key]
   return Math.round(Math.max(a, Math.min(b, Number.isFinite(x) ? x : start[key])))
 }
+function validImage(data: unknown): data is string {
+  if (typeof data !== 'string' || data.length > maxImageLength) return false
+  const prefix = /^data:image\/(?:webp|png|jpeg);base64,/.exec(data)
+  return (
+    !!prefix &&
+    (data.length - prefix[0].length) % 4 === 0 &&
+    /^[a-zA-Z0-9+/]+={0,2}$/.test(data.slice(prefix[0].length))
+  )
+}
+function inRange(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && value >= min && value <= max
+}
+function validPlacement(value: unknown): value is Placement {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const p = value as Partial<Placement>
+  return (
+    validImage(p.src) &&
+    (p.fit === 'cover' || p.fit === 'contain') &&
+    inRange(p.zoom, 0.1, 4) &&
+    inRange(p.x, -100, 100) &&
+    inRange(p.y, -100, 100) &&
+    (p.rotation === 0 || p.rotation === 90 || p.rotation === 180 || p.rotation === 270) &&
+    (p.background === undefined || p.background === 'paper' || p.background === 'design') &&
+    Object.keys(p).every((key) => ['src', 'fit', 'zoom', 'x', 'y', 'rotation', 'background'].includes(key))
+  )
+}
 export function parseProject(input: string): Project | null {
-  if (!input || input.length > 3000000) return null
+  if (!input || input.length > maxProjectBytes) return null
   try {
     const x = JSON.parse(input)
-    if (!x || x.version !== 1 || !Number.isInteger(x.template) || !templates[x.template]) return null
-    const saved = { ...start, template: x.template }
+    if (!x || (x.version !== 1 && x.version !== 2) || !Number.isInteger(x.template) || !templates[x.template])
+      return null
+    const saved: Project = { ...start, template: x.template }
     for (const k of Object.keys(textLimits) as (keyof typeof textLimits)[]) {
       if (typeof x[k] !== 'string' || x[k].length > textLimits[k] || /[\u0000-\u001F]/.test(x[k])) return null
       saved[k] = x[k]
@@ -64,21 +111,37 @@ export function parseProject(input: string): Project | null {
       saved[k] = x[k]
     }
     if (x.image !== undefined) {
-      if (
-        typeof x.image !== 'string' ||
-        !/^data:image\/(?:webp|png|jpeg);base64,[a-zA-Z0-9+/]+=*$/.test(x.image)
-      )
-        return null
+      if (!validImage(x.image)) return null
       saved.image = x.image
     }
+    if (x.version === 2) {
+      if (!x.panels || typeof x.panels !== 'object' || Array.isArray(x.panels)) return null
+      const entries = Object.entries(x.panels)
+      if (!entries.length || entries.length > faces.size) return null
+      saved.panels = {}
+      for (const [face, placement] of entries) {
+        if (!faces.has(face) || !validPlacement(placement)) return null
+        saved.panels[face as Face] = placement
+      }
+    } else if (x.panels !== undefined) return null
     return saved
   } catch {
     return null
   }
 }
-export const serialize = (project: Project) => JSON.stringify({ version: 1, ...project })
+function hasPanels(panels: Project['panels']) {
+  return !!panels && Object.values(panels).some(Boolean)
+}
+export function hasImages(project: Project) {
+  return !!project.image || hasPanels(project.panels)
+}
+export function serialize({ panels, ...project }: Project) {
+  return hasPanels(panels)
+    ? JSON.stringify({ version: 2, ...project, panels })
+    : JSON.stringify({ version: 1, ...project })
+}
 export function toHash(project: Project) {
-  if (project.image) throw Error('Use a project file for uploaded images')
+  if (hasImages(project)) throw Error('Use a project file for uploaded images')
   return (
     'c1.' +
     btoa(String.fromCharCode(...new TextEncoder().encode(serialize(project))))
@@ -94,7 +157,7 @@ export function fromHash(hash: string) {
     const project = parseProject(
       new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(x, (c) => c.charCodeAt(0))),
     )
-    return project?.image ? null : project
+    return project && hasImages(project) ? null : project
   } catch {
     return null
   }

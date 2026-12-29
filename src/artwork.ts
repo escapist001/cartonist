@@ -1,12 +1,24 @@
-import type { Artwork, Net } from './types.ts'
-import type { Project } from './project.ts'
+import type { Artwork, Face, Net } from './types.ts'
+import { maxImageLength, type Placement, type Project } from './project.ts'
 const serif = '"DM Serif Display", Georgia, serif'
 export const font = '"Manrope Variable", Arial, sans-serif'
 const mono = '"IBM Plex Mono",monospace'
+const edge = 1600
 
 export async function picture(src: string) {
   const image = new Image()
-  image.src = src
+  if (src.startsWith('data:')) {
+    // В переносимом файле должны быть только уже уменьшенные картинки.
+    // Размер проверяем до явной распаковки пикселей недоверенного файла.
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve()
+      image.onerror = () => reject(new Error('Invalid project image'))
+      image.src = src
+    })
+    image.onload = image.onerror = null
+    if (Math.max(image.naturalWidth, image.naturalHeight) > edge)
+      throw new Error('Image exceeds the project resolution')
+  } else image.src = src
   await image.decode()
   return image
 }
@@ -16,29 +28,108 @@ export async function upload(file: File) {
   const url = URL.createObjectURL(file)
   try {
     const img = await picture(url)
-    const scale = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight))
+    let scale = Math.min(1, edge / Math.max(img.naturalWidth, img.naturalHeight))
     const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
-    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
-    const data = canvas.toDataURL('image/webp', 0.9)
-    if (data.length > 2900000) throw Error()
-    return data
+    // У логотипов и текста оставляем резкие края и прозрачность PNG. Для шумных
+    // фотографий и браузеров без WebP постепенно уменьшаем размер от оригинала.
+    for (let attempt = 0; attempt < 6; attempt++, scale *= 0.8) {
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
+      const ctx = canvas.getContext('2d')!
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+      if (attempt === 0 && file.type === 'image/png') {
+        const png = canvas.toDataURL('image/png')
+        if (png.startsWith('data:image/png;') && png.length <= maxImageLength) return png
+      }
+      const data = canvas.toDataURL('image/webp', 0.92)
+      if (data.startsWith('data:image/') && data.length <= maxImageLength) return data
+    }
+    throw new Error('Image cannot be encoded within the project limits')
   } finally {
     URL.revokeObjectURL(url)
   }
 }
 
-export function printArt(p: Project, net: Net, img: HTMLImageElement | null, density = 7): Artwork {
+export function drawPlacement(
+  c: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  image: HTMLImageElement,
+  placement: Placement,
+) {
+  const { naturalWidth: iw, naturalHeight: ih } = image
+  const { fit, zoom, rotation, x, y } = placement
+  // Положение хранится в долях панели. Один кадр подходит и для экрана, и для печати в миллиметрах.
+  const sideways = rotation === 90 || rotation === 270
+  const adapt = fit === 'cover' ? Math.max : Math.min
+  const scale = adapt(w / (sideways ? ih : iw), h / (sideways ? iw : ih)) * zoom
+  c.save()
+  c.beginPath()
+  c.rect(0, 0, w, h)
+  c.clip()
+  c.translate(w * (0.5 + x / 100), h * (0.5 + y / 100))
+  c.rotate((rotation * Math.PI) / 180)
+  c.imageSmoothingEnabled = true
+  c.imageSmoothingQuality = 'high'
+  c.drawImage(image, (-iw * scale) / 2, (-ih * scale) / 2, iw * scale, ih * scale)
+  c.restore()
+}
+
+type Frame = {
+  canvas: HTMLCanvasElement
+  image?: HTMLImageElement
+  framing?: string
+}
+type Cache = {
+  design: string
+  motif: HTMLImageElement | null
+  frames: Partial<Record<Face, Frame>>
+}
+const screens = new WeakMap<Net, Cache>()
+
+export function printArt(
+  p: Project,
+  net: Net,
+  img: HTMLImageElement | null,
+  density = 7,
+  images: Map<string, HTMLImageElement> = new Map(),
+): Artwork {
   const result = {} as Artwork
   const { ink, paper, accent, template } = p
+  // Во время перетаскивания меняется одна текстура. Остальные можно передать
+  // в Three.js по прежней ссылке. Тяжёлые холсты для печати не удерживаем.
+  let cache: Cache | undefined
+  if (density === 7 && p.panels) {
+    const design = JSON.stringify({ ...p, image: undefined, panels: undefined })
+    cache = screens.get(net)
+    if (!cache || cache.design !== design || cache.motif !== img) {
+      cache = { design, motif: img, frames: {} }
+      screens.set(net, cache)
+    }
+  } else if (density === 7) screens.delete(net)
   for (const { id, w, h } of net.panels) {
+    const placement = p.panels?.[id]
+    const image = placement && images.get(placement.src)
+    const framing = cache && placement ? JSON.stringify({ ...placement, src: undefined }) : undefined
+    const previous = cache?.frames[id]
+    if (previous && previous.framing === framing && previous.image === image) {
+      result[id] = previous.canvas
+      continue
+    }
     const node = document.createElement('canvas')
     node.width = Math.ceil(w * density)
     node.height = Math.ceil(h * density)
     const c = node.getContext('2d')!
     result[id] = node
     c.scale(node.width / w, node.height / h)
+    if (cache) cache.frames[id] = { canvas: node, image, framing }
+    if (placement && image && placement.background !== 'design') {
+      c.fillStyle = paper
+      c.fillRect(0, 0, w, h)
+      drawPlacement(c, w, h, image, placement)
+      continue
+    }
     const invert = ['right', 'top', 'bottom', 'topLip', 'bottomLip'].includes(id)
     const ground = invert ? ink : paper
     const printed = invert ? paper : ink
@@ -180,16 +271,19 @@ export function printArt(p: Project, net: Net, img: HTMLImageElement | null, den
         emblem(w * 0.5, h * (0.28 + i * 0.21), Math.min(w * 0.3, h * 0.086), i === 1 ? ink : accent)
       type(p.sub, 0.93, unit * 0.065, font, 800, unit * 0.003)
     } else if (id === 'top' || id === 'bottom') {
+      c.save()
       if (id === 'top') {
         c.translate(w, h)
         c.rotate(Math.PI)
       }
       emblem(w * 0.5, h * 0.33, unit * 0.17, accent)
       type(p.brand, 0.713, unit * 0.125, font, 800, unit * 0.019)
+      c.restore()
     } else if (id !== 'glue') {
       c.fillStyle = accent
       c.fillRect(0, 0, w, h)
     }
+    if (placement && image) drawPlacement(c, w, h, image, placement)
   }
   return result
 }

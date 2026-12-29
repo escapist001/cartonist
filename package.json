@@ -1,6 +1,6 @@
 {
   "name": "cartonist",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Design a custom carton, animate every fold and print the matching dieline at actual size.",
   "type": "module",
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/offline.mjs",
     "test:e2e": "playwright test",
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test tests/*.test.ts"

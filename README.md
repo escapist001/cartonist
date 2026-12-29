@@ -10,11 +10,23 @@
 
 1. Start with **Yuzu**. Its 76 × 43 × 125 mm body unfolds into a 252 × 247 mm sheet. Drag to turn it, click a face for a straight-on view or pull the bottom slider to see the hinges in action.
 2. Enter the width, depth and height in millimetres. Press Enter or leave a field to apply it. **Fit to one A4** shows the smaller dimensions before you apply them. Undo restores the original size.
-3. Pick one of four designs, type a label, adjust the ink or upload a local PNG, JPEG or WebP as a motif. Changing templates replaces the artwork and keeps the dimensions.
+3. Pick a template and set the colors and label. **Upload motif** changes the shared illustration. **Images by panel** opens the individual artwork editor. Switching templates keeps your panel images and measurements.
 4. Choose **Dieline** to check the layout. Export a full-size PDF, tiled A4 pages, SVG, a transparent PNG of the current view or an editable project file.
 5. For a paper mock-up, print at **100% / Actual size** and check the 50 mm scale. Align matching marks, tape the sheets together, cut solid lines and crease dashed lines. Glue the thin side tab inside, fold the small side flaps and tuck in the lids.
 
 ![The unfolded template with a continuous cut path and dashed crease lines](docs/dieline.jpg)
+
+## A different image on every panel
+
+Select a face in 3D and press **Edit**, or click directly on the dieline. All 13 panels are editable, including the glue tab and the two lid tucks.
+
+![Positioning a citrus illustration on a single carton panel](docs/panels.jpg)
+
+- Drop, paste or choose an image. Fill the surface or fit the complete image. Drag to position, use the arrows for precision and Shift for larger steps.
+- Rotate in quarter turns, zoom from 10% to 400% or keep the design underneath a transparent logo. The resolution indicator estimates effective print density at the current size and zoom.
+- Copy a crop, switch panels and paste it. **Apply** commits the entire session as one undoable edit. **Cancel** restores the starting artwork.
+- The project file stores every image and placement. Your browser saves image drafts in IndexedDB. Uploaded artwork never goes into a share URL. Version 1 projects still open.
+- After the first online visit finishes caching the editor, reopen it offline to adjust a saved draft or create a PDF. Only the application files are cached by the service worker.
 
 ## How the geometry stays in sync
 
@@ -51,6 +63,6 @@ Local browser tests use Google Chrome. The GitHub workflow installs Chromium, te
 - Straight tuck paper prototype, one structural family. Width 28–155 mm, depth 18–110 mm, height 50–245 mm. No allowance for board thickness, bleed, spot inks or commercial cutting tolerances. Test on thin paper before use.
 - Artwork is rasterized, with vector cutting and creasing lines in PDF and SVG. Printer settings affect physical size. The studio does not perform color proofing.
 - WebGL 2 powers 3D. A browser without it can still edit and export the flat net. [Mobile layout](docs/mobile.jpg).
-- Local drafts belong to this browser. Download the project before clearing site data. Links include the label text. Image uploads are resized locally, up to 8 MB input, and may be rejected if the resulting project is too large.
+- Local drafts belong to this browser. Download the project before clearing site data. Links include the label text. Individual PNG, JPEG and WebP files up to 8 MiB are resized locally to at most 1,600 pixels on their longest edge. Project imports are limited to 42 MB.
 
 The yuzu illustration was generated for this project with OpenAI ImageGen. Orbit, Riso and Grove graphics are drawn in code. [Third-party notices](public/THIRD_PARTY_NOTICES.txt).

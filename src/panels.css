@@ -1,0 +1,452 @@
+.panel-meta span.soft-print {
+  color: #96300f;
+  font-weight: 700;
+}
+.edit-panels {
+  display: flex;
+  width: 100%;
+  margin-top: 14px;
+  min-height: 43px;
+  padding: 0 12px;
+  gap: 9px;
+  font-size: 13px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: white;
+}
+.edit-panels svg:first-child {
+  color: #c2421b;
+}
+.edit-panels span {
+  margin-left: auto;
+  font: 500 12px var(--mono);
+  color: #65695e;
+}
+.edit-panels svg:last-child {
+  width: 15px;
+}
+.edit-panels:hover,
+.add-image:hover {
+  border-color: var(--ink);
+}
+.sheet-surface {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+}
+.sheet .sheet-surface img,
+.sheet-surface .panel-links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+}
+.sheet-edit,
+.selected-panel {
+  font-size: 12px;
+  min-height: 34px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 0 14px;
+}
+.selected-panel {
+  box-shadow: 0 5px 16px #22231f16;
+}
+.selected-panel svg,
+.sheet-edit svg {
+  color: #bf421c;
+  width: 16px;
+}
+.sheet:has(.sheet-surface) {
+  gap: 12px;
+}
+.panel-links polygon,
+.panel-map polygon {
+  cursor: pointer;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  transition: fill 0.14s;
+}
+.panel-links polygon {
+  fill: transparent;
+  stroke: none;
+}
+.panel-links polygon:hover,
+.panel-links polygon:focus-visible {
+  fill: #fc5e2c36;
+  stroke: #b63b16;
+  outline: none;
+}
+.panel-map {
+  width: 130px;
+  height: 110px;
+  overflow: visible;
+}
+.panel-map polygon {
+  fill: #e2e3dd;
+  stroke: var(--paper);
+}
+.panel-map .printed {
+  fill: var(--ink);
+}
+.panel-map .current {
+  fill: var(--orange);
+}
+.panel-map polygon:hover {
+  fill: #ff9367;
+}
+.panel-map polygon:focus-visible {
+  stroke: #2079ab;
+  outline: none;
+  stroke-width: 3;
+}
+.panel-editor {
+  width: min(854px, 95vw);
+  max-width: 95vw;
+  max-height: 94dvh;
+  overscroll-behavior: contain;
+}
+.panel-head,
+.panel-footer {
+  padding: 14px 22px;
+  background: var(--paper);
+}
+.panel-head h2 {
+  font-size: 20px;
+}
+.panel-head {
+  border-bottom: 1px solid var(--line);
+}
+.panel-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.22fr) minmax(338px, 1fr);
+}
+.panel-tools {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  padding: 22px;
+  min-height: 480px;
+}
+.panel-tools p,
+.panel-tools [role='alert'] {
+  color: #575a51;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.panel-tools [role='alert'] {
+  color: #a73515;
+}
+.panel-select,
+.panel-upload,
+.placement-modes,
+.zoom-row,
+.overlay-check,
+.copy-panel,
+.panel-footer,
+.panel-meta,
+.map-row,
+.crop-tip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.panel-select,
+.panel-upload,
+.map-row {
+  justify-content: space-between;
+}
+.panel-select select {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  flex: 1;
+  width: 100%;
+  font-size: 14px;
+  font-weight: 750;
+  height: 41px;
+  padding: 0 9px;
+  cursor: pointer;
+}
+.panel-select select:focus-visible {
+  outline: 3px solid #2079ab;
+  outline-offset: 2px;
+}
+.panel-select .iconbtn,
+.panel-upload .iconbtn {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+}
+.panel-select .iconbtn:hover,
+.panel-upload .iconbtn:hover,
+.placement-modes button:hover {
+  background: #eeefe9;
+}
+.map-row {
+  justify-content: space-evenly;
+  gap: 16px;
+}
+.map-row > div {
+  display: grid;
+  gap: 5px;
+}
+.map-row b {
+  font: 500 19px var(--mono);
+}
+.map-row span {
+  color: #605f58;
+  font-size: 12px;
+}
+.add-image {
+  flex: 1;
+  background: white;
+  border-radius: 10px;
+  border: 1px solid #b5b7ad;
+  height: 43px;
+}
+.add-image svg {
+  color: #b63b16;
+}
+.adjustments {
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 15px;
+  border: none;
+  min-width: 0;
+}
+.placement-modes {
+  gap: 4px;
+}
+.placement-modes button {
+  min-width: 40px;
+  border-radius: 9px;
+  height: 40px;
+  font-size: 13px;
+  border: 1px solid var(--line);
+}
+.placement-modes button[aria-pressed] {
+  flex: 1;
+}
+.placement-modes button[aria-pressed='true'] {
+  background: var(--ink);
+  color: white;
+  border-color: var(--ink);
+}
+.placement-modes button:nth-child(3) {
+  margin-left: 7px;
+}
+.zoom-row,
+.overlay-check {
+  color: #454941;
+  font-size: 13px;
+  min-height: 30px;
+}
+.zoom-row output {
+  font: 500 12px var(--mono);
+  width: 43px;
+  text-align: right;
+}
+.zoom-row input {
+  min-width: 0;
+  width: 40%;
+  height: 26px;
+  background: linear-gradient(transparent 11px, #dedfd8 11px, #dedfd8 15px, transparent 15px);
+}
+.overlay-check {
+  cursor: pointer;
+}
+.overlay-check input {
+  margin: 0;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--ink);
+}
+.copy-panel {
+  font-size: 12px;
+  min-height: 34px;
+  gap: 18px;
+}
+.copy-panel button {
+  height: 34px;
+}
+.copy-panel svg {
+  width: 16px;
+}
+.copy-panel img {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.crop-area {
+  min-width: 0;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  gap: 14px;
+  padding: 20px;
+  background-color: #eeefe9;
+  background-image: radial-gradient(#cbcfc2 0.7px, transparent 0.9px);
+  background-size: 15px 15px;
+  border-right: 1px solid var(--line);
+}
+.crop-area.dropping {
+  box-shadow: inset 0 0 0 3px var(--orange);
+}
+.panel-meta,
+.crop-tip {
+  font-size: 12px;
+  background: #eeefe9f2;
+  border-radius: 8px;
+  padding: 5px 7px;
+  line-height: 1.5;
+  text-align: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.panel-meta span,
+.crop-tip {
+  font: 500 11px/1.5 var(--mono);
+  color: #50544a;
+}
+.panel-meta span {
+  white-space: nowrap;
+  margin-left: 4px;
+}
+.crop-tip svg {
+  width: 15px;
+}
+.crop-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 10px 11px #23291b26);
+}
+.crop-inner canvas {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+}
+.crop-inner canvas.positionable {
+  cursor: grab;
+  touch-action: none;
+}
+.crop-inner canvas.positionable:active {
+  cursor: grabbing;
+}
+.crop-inner:has(canvas:focus-visible) {
+  filter: drop-shadow(0 0 3px #2079ab);
+}
+.panel-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  justify-content: flex-end;
+  gap: 18px;
+  border-top: 1px solid var(--line);
+}
+.panel-footer button {
+  min-height: 42px;
+}
+.cancel-edit {
+  padding: 0 8px;
+}
+body:has(.panel-editor[open]) {
+  overflow: hidden;
+}
+@media (max-width: 720px) {
+  .panel-editor {
+    border-radius: 16px;
+    max-width: 100%;
+    max-height: 98dvh;
+    width: min(100%, 520px);
+  }
+  .panel-body {
+    display: block;
+  }
+  .panel-head,
+  .panel-footer {
+    padding: 8px 14px;
+  }
+  .panel-head h2 {
+    font-size: 17px;
+  }
+  .crop-area {
+    height: clamp(195px, 32dvh, 310px);
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+    gap: 4px;
+    padding: 6px 12px;
+  }
+  .panel-tools {
+    padding: 12px 16px;
+    min-height: 0;
+    gap: 9px;
+  }
+  .panel-map {
+    height: 70px;
+    width: 110px;
+  }
+  .panel-select {
+    gap: 4px;
+  }
+  .panel-select select {
+    font-size: 14px;
+  }
+  .adjustments {
+    gap: 10px;
+  }
+  .panel-meta,
+  .crop-tip {
+    padding: 3px 4px;
+    font-size: 11px;
+    gap: 4px;
+  }
+  .sheet:has(.sheet-surface) {
+    gap: 7px;
+    inset: 16% 4% 5%;
+  }
+  .sheet .key {
+    font-size: 10px;
+    gap: 10px;
+  }
+  .copy-panel:empty {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  .panel-tools {
+    padding: 11px;
+  }
+  .placement-modes button {
+    font-size: 12px;
+  }
+  .placement-modes button:nth-child(3) {
+    margin-left: 0;
+  }
+  .crop-tip {
+    font-size: 10px;
+  }
+  .edit-panels {
+    gap: 6px;
+    padding: 0 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel-links polygon,
+  .panel-map polygon {
+    transition: none;
+  }
+}
