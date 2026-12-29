@@ -4,7 +4,7 @@ import { printPlan, type Paper } from './output.ts'
 import './proof.css'
 
 // Миниатюра не должна хранить вторую копию всех полноразмерных рисунков.
-function thumbnail(net: Net, art: Artwork) {
+export function thumbnail(net: Net, art: Artwork) {
   const c = document.createElement('canvas')
   const scale = 820 / Math.max(net.width, net.height)
   c.width = Math.ceil(net.width * scale)

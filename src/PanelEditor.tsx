@@ -15,6 +15,7 @@ import {
 import type { Net, Face } from './types.ts'
 import type { Project, Placement } from './project.ts'
 import { picture, upload, drawPlacement, printArt } from './artwork.ts'
+import { assessImage } from './quality.ts'
 import './panels.css'
 
 type T = (en: string, ru: string) => string
@@ -129,22 +130,7 @@ export function PanelEditor({ net, initial, project, motif, loaded, t, cancel, a
   const panel = panels[idx]!
   const entry = items[id]
   const image = entry && images.get(entry.src)
-  // Плотность исходника падает при увеличении. При печати ограничиваем её 300 ppi.
-  const sideways = entry?.rotation === 90 || entry?.rotation === 270
-  const resolution =
-    entry && image
-      ? Math.min(
-          300,
-          Math.round(
-            ((entry.fit === 'cover' ? Math.min : Math.max)(
-              (sideways ? image.naturalHeight : image.naturalWidth) / panel.w,
-              (sideways ? image.naturalWidth : image.naturalHeight) / panel.h,
-            ) *
-              25.4) /
-              entry.zoom,
-          ),
-        )
-      : null
+  const resolution = entry && image ? assessImage(panel, image, entry).ppi : null
   const original = useMemo(
     () => printArt({ ...project, panels: undefined }, net, motif, 6),
     [project, net, motif],

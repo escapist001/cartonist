@@ -33,6 +33,12 @@ Select a face in 3D and press **Edit**, or click a panel on the dieline. You can
 - Rotate in quarter turns or zoom from 10% to 400%. Watch the print resolution as you zoom in. For a transparent logo, keep the template design underneath.
 - Copy a crop and paste it onto another panel. You can adjust the copy independently. **Apply** groups all changes into one undo step. **Cancel** restores the artwork you started with.
 
+## Check image quality before printing
+
+After you apply an image, choose **Check print quality** in Artwork or in the print export dialog. Cartonist opens the panel with the lowest resolution first. Select any uploaded image on the dieline or in the list to see how many pixels you need for that crop at **300 ppi**.
+
+The estimate uses the actual panel dimensions, rotation and zoom. For example, filling a 2 × 1 inch face takes 600 × 300 pixels at 300 ppi. Zooming in to 200% doubles both requirements. Choose **Edit** to adjust the crop or replace the file, then **Apply** to check it again. You can still print below the target.
+
 ## Save or share a design
 
 | What you need | What to use |

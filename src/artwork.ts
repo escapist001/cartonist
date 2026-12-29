@@ -1,9 +1,9 @@
 import type { Artwork, Face, Net } from './types.ts'
+import { maxImageEdge as edge, placementScale } from './quality.ts'
 import { maxImageLength, type Placement, type Project } from './project.ts'
 const serif = '"DM Serif Display", Georgia, serif'
 export const font = '"Manrope Variable", Arial, sans-serif'
 const mono = '"IBM Plex Mono",monospace'
-const edge = 1600
 
 export async function picture(src: string) {
   const image = new Image()
@@ -59,11 +59,9 @@ export function drawPlacement(
   placement: Placement,
 ) {
   const { naturalWidth: iw, naturalHeight: ih } = image
-  const { fit, zoom, rotation, x, y } = placement
+  const { rotation, x, y } = placement
   // Положение хранится в долях панели. Один кадр подходит и для экрана, и для печати в миллиметрах.
-  const sideways = rotation === 90 || rotation === 270
-  const adapt = fit === 'cover' ? Math.max : Math.min
-  const scale = adapt(w / (sideways ? ih : iw), h / (sideways ? iw : ih)) * zoom
+  const scale = placementScale({ w, h }, image, placement)
   c.save()
   c.beginPath()
   c.rect(0, 0, w, h)

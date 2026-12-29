@@ -17,6 +17,7 @@ import {
   PackageOpen,
   ChevronRight,
   PanelsTopLeft,
+  ScanLine,
 } from 'lucide-react'
 import {
   type Project,
@@ -38,6 +39,7 @@ import { PanelEditor, panelImages, panelName } from './PanelEditor.tsx'
 import { makeNet } from './net.ts'
 import { fitPaper } from './fit.ts'
 import { PaperProof } from './PaperProof.tsx'
+import { PrintQuality } from './PrintQuality.tsx'
 import type { Paper } from './output.ts'
 import { printArt, picture, upload, font } from './artwork.ts'
 import { pageCount, toSvg, toPdf } from './output.ts'
@@ -145,7 +147,7 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
   const [format, choose] = useState<'a4' | 'sheet' | 'svg' | 'png' | 'json'>('a4')
   const [paper, setPaper] = useState<Paper>('A4')
   const [printArtwork, print] = useState(true)
-  const [modal, open] = useState<'export' | 'share' | 'guide' | null>(null)
+  const [modal, open] = useState<'export' | 'share' | 'guide' | 'quality' | null>(null)
   const projectFile = useRef<HTMLInputElement>(null),
     artFile = useRef<HTMLInputElement>(null)
   const [img, setImg] = useState<HTMLImageElement | null>(null)
@@ -375,6 +377,11 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
     json: t('Project file', 'Файл проекта'),
   }
   const exporting = t('Export', 'Экспорт')
+  const review = panelSources.length > 0 && (
+    <button className="quality-launch" disabled={!art || loading} onClick={() => open('quality')}>
+      <ScanLine />{t('Check print quality', 'Проверить качество печати')}<ChevronRight />
+    </button>
+  )
   const damaged = net.panels.find(({ id }) => unreadable.includes(p.panels?.[id]?.src ?? ''))
   const missing = damaged || !!missingMotif
   const pages = pageCount(net, paper)
@@ -554,6 +561,7 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
               </span>
               <ChevronRight />
             </button>
+            {review}
             {missing && (
               <p role="alert">
                 {t(
@@ -702,6 +710,17 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
           }}
         />
       )}
+      {modal === 'quality' && (
+        <Dialog close={close} title={t('Print quality', 'Качество печати')}>
+          <PrintQuality project={p} images={images} net={net} art={art} t={t} edit={edit}
+            next={() => {
+              if (!['a4', 'sheet', 'svg'].includes(format)) choose('a4')
+              print(true)
+              open('export')
+            }}
+          />
+        </Dialog>
+      )}
       {modal === 'share' && (
         <Dialog close={close} title={t('Share design', 'Поделиться')}>
           {hasImages(p) ? (
@@ -822,6 +841,7 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
               {t('Include artwork', 'С оформлением')}
             </label>
           )}
+          {printArtwork && ['sheet','a4','svg'].includes(format) && review}
           <p>
             {format === 'a4'
               ? pages > 1
