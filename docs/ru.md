@@ -5,7 +5,7 @@
 <a href="https://escapist001.github.io/cartonist/">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="preview/cover.jpg">
-    <img src="preview/cover.webp" width="100%" alt="Коробка чая Yuzu складывается по линиям сгиба на развёртке">
+    <img src="preview/cover.webp" width="100%" alt="Когда рисунок на коробке Yuzu уменьшается, разрешение для печати растёт со 127 до 300 ppi">
   </picture>
 </a>
 

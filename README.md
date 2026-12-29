@@ -5,7 +5,7 @@
 <a href="https://escapist001.github.io/cartonist/">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/preview/cover.jpg">
-    <img src="docs/preview/cover.webp" width="100%" alt="A Yuzu tea carton folding along the creases in its printable template">
+    <img src="docs/preview/cover.webp" width="100%" alt="Scaling down the Yuzu illustration raises its print resolution from 127 to 300 ppi as the carton folds">
   </picture>
 </a>
 
