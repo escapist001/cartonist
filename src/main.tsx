@@ -36,7 +36,9 @@ import type { Face } from './types.ts'
 import { loadDraft, saveDraft } from './storage.ts'
 import { PanelEditor, panelImages, panelName } from './PanelEditor.tsx'
 import { makeNet } from './net.ts'
-import { fitA4 } from './fit.ts'
+import { fitPaper } from './fit.ts'
+import { PaperProof } from './PaperProof.tsx'
+import type { Paper } from './output.ts'
 import { printArt, picture, upload, font } from './artwork.ts'
 import { pageCount, toSvg, toPdf } from './output.ts'
 import { Viewport } from './Viewport.tsx'
@@ -141,6 +143,7 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
     }
   }, [panelSources])
   const [format, choose] = useState<'a4' | 'sheet' | 'svg' | 'png' | 'json'>('a4')
+  const [paper, setPaper] = useState<Paper>('A4')
   const [printArtwork, print] = useState(true)
   const [modal, open] = useState<'export' | 'share' | 'guide' | null>(null)
   const projectFile = useRef<HTMLInputElement>(null),
@@ -305,8 +308,8 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
           download(new Blob([toSvg(net, layers)], { type: 'image/svg+xml' }), name + '.svg')
         else
           download(
-            new Blob([await toPdf(net, layers, format)], { type: 'application/pdf' }),
-            name + '-' + format + '.pdf',
+            new Blob([await toPdf(net, layers, format, paper)], { type: 'application/pdf' }),
+            name + '-' + (format === 'a4' ? paper.toLowerCase() : format) + '.pdf',
           )
       }
       close()
@@ -365,7 +368,7 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
   }
   const colors = { paper: t('Paper', 'Бумага'), ink: t('Ink', 'Текст'), accent: t('Accent', 'Акцент') }
   const formats = {
-    a4: t('Tiled A4 PDF', 'PDF на A4'),
+    a4: t(`Tiled ${paper} PDF`, `PDF на ${paper}`),
     sheet: t('Single PDF', 'Один лист PDF'),
     svg: 'SVG',
     png: 'PNG',
@@ -374,8 +377,8 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
   const exporting = t('Export', 'Экспорт')
   const damaged = net.panels.find(({ id }) => unreadable.includes(p.panels?.[id]?.src ?? ''))
   const missing = damaged || !!missingMotif
-  const a4 = pageCount(net)
-  const fit = useMemo(() => fitA4(p), [net])
+  const pages = pageCount(net, paper)
+  const fit = useMemo(() => fitPaper(p, paper), [net, paper])
   const end = () => {
     group.current = ''
   }
@@ -617,9 +620,9 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
                 <Printer />
                 {t('Print at home', 'Домашняя печать')}
               </span>
-              <b>{a4} × A4</b>
+              <b>{pages} × {paper}</b>
             </div>
-            {a4 > 1 && fit && (
+            {pages > 1 && fit && (
               <button
                 className="fit"
                 onClick={() => {
@@ -632,7 +635,7 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
                   )
                 }}
               >
-                <span>{t('Fit to one A4', 'Уместить на A4')}</span>
+                <span>{t(`Fit to one ${paper}`, `Уместить на ${paper}`)}</span>
                 <small>
                   {fit.w} × {fit.d} × {fit.h} {t('mm', 'мм')}
                 </small>
@@ -809,6 +812,10 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
               </button>
             ))}
           </div>
+          {format === 'a4' && (
+            <PaperProof net={net} art={printArtwork ? art : null} paper={paper} onSelect={setPaper}
+              ru={ru} disabled={loading}/>
+          )}
           {['sheet', 'svg', 'a4'].includes(format) && (
             <label className="printcheck">
               <input type="checkbox" checked={printArtwork} onChange={(e) => print(e.target.checked)} />
@@ -817,12 +824,11 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
           )}
           <p>
             {format === 'a4'
-              ? a4 +
-                ' × A4. ' +
-                t(
-                  'Print at 100%. Align the marks on the overlapping edges.',
-                  'Печатай в масштабе 100%. Совмести метки на перекрывающихся краях.',
-                )
+              ? pages > 1
+                ? t('Print at 100%. Align the crosses in the 10 mm overlap.',
+                    'Печатай в масштабе 100%. Совмести крестики на полосах перекрытия 10 мм.')
+                : t('Print at 100%. Check the 50 mm scale before cutting.',
+                    'Печатай в масштабе 100%. Перед вырезанием проверь отрезок 50 мм.')
               : format === 'sheet'
                 ? t(
                     'One full-size PDF with a 50 mm scale check.',

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fitA4 } from '../src/fit.ts'
+import { fitA4, fitPaper } from '../src/fit.ts'
 import { makeNet } from '../src/net.ts'
 import { pageCount } from '../src/output.ts'
 
@@ -19,4 +19,18 @@ test('single-sheet fit respects the exact imposition margins', () => {
 })
 test('no fit when preserving proportions would exceed manufacturing input limits', () => {
   assert.equal(fitA4({ w: 28, d: 110, h: 245 }), null)
+})
+
+test('fit respects the selected paper and leaves a box that already fits unchanged', () => {
+  const yuzu = { w: 76, d: 43, h: 125 }
+  assert.deepEqual(fitPaper(yuzu), fitA4(yuzu))
+  assert.deepEqual(fitPaper(yuzu, 'A3'), yuzu)
+  assert.notDeepEqual(fitPaper(yuzu, 'Letter'), fitA4(yuzu))
+  for (const paper of ['A4', 'A3', 'Letter'] as const) {
+    const result = fitPaper({ w: 155, d: 110, h: 245 }, paper)
+    assert.ok(result)
+    assert.equal(pageCount(makeNet(result), paper), 1)
+    assert.deepEqual(fitPaper(result, paper), result)
+    assert.equal(fitPaper({ w: 28, d: 110, h: 245 }, paper), null)
+  }
 })

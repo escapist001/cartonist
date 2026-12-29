@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { inflateSync } from 'node:zlib'
 import pdf, { type PDFPage } from 'pdf-lib'
 import { makeNet } from '../src/net.ts'
-import { pageCount, toPdf, toSvg } from '../src/output.ts'
+import { pageCount, printPlan, toPdf, toSvg } from '../src/output.ts'
 import type { Artwork } from '../src/types.ts'
 
 const { PDFArray, PDFDocument, PDFRawStream } = pdf
@@ -90,4 +90,110 @@ test('A4 uses the orientation with fewer pages and always prints in actual milli
       if (count > 1) assert.ok(commands.toLowerCase().includes(Buffer.from('Overlap 10 mm').toString('hex')))
     }
   }
+})
+
+function near(actual: number, expected: number) {
+  assert.ok(Math.abs(actual - expected) < 1e-6, `${actual} mm instead of ${expected} mm`)
+}
+
+test('print preview shows full paper bounds and centres the net inside printable margins', () => {
+  const yuzu = makeNet({ w: 76, d: 43, h: 125 })
+  assert.deepEqual(printPlan(yuzu), printPlan(yuzu, 'A4'))
+  assert.deepEqual(printPlan(yuzu).tiles, [
+    { x: -69, y: -24, width: 210, height: 297 },
+    { x: 111, y: -24, width: 210, height: 297 },
+  ])
+  assert.deepEqual(printPlan(yuzu, 'A3').tiles, [{ x: -22.5, y: -85.5, width: 297, height: 420 }])
+  const letter = printPlan(yuzu, 'Letter')
+  assert.equal(letter.pages, 2)
+  assert.equal(letter.width, 279.4)
+  assert.equal(letter.height, 215.9)
+  near(letter.tiles[0].x, -13.7)
+  near(letter.tiles[0].y, -68.4)
+  near(letter.tiles[1].y, 101.5)
+})
+
+test('Letter keeps the 1 mm safety margin at fractional millimetre boundaries', () => {
+  const exact = { w: 73.95, d: 18, h: 185.4 }
+  assert.equal(pageCount(makeNet(exact), 'Letter'), 1)
+  assert.equal(pageCount(makeNet({ ...exact, w: 73.96 }), 'Letter'), 2)
+  assert.equal(pageCount(makeNet({ ...exact, h: 185.41 }), 'Letter'), 2)
+})
+
+test('PDF pages reproduce the preview at 1:1, including overlaps, clipping and registration marks', async () => {
+  const large = makeNet({ w: 155, d: 110, h: 245 })
+  const yuzu = makeNet({ w: 76, d: 43, h: 125 })
+  for (const [net, paper, width, height, cols, rows] of [
+    [large, 'A4', 210, 297, 3, 2],
+    [large, 'A3', 420, 297, 2, 2],
+    [large, 'Letter', 215.9, 279.4, 3, 3],
+    [yuzu, 'A3', 297, 420, 1, 1],
+    [yuzu, 'Letter', 279.4, 215.9, 1, 2],
+  ] as const) {
+    const plan = printPlan(net, paper)
+    const { tiles, w, h, top, side, bottom, overlap } = plan
+    assert.deepEqual([side, top, bottom, overlap], [10, 17, 19, 10])
+    assert.deepEqual([plan.cols, plan.rows, plan.pages], [cols, rows, cols * rows])
+    assert.equal(pageCount(net, paper), tiles.length)
+    near(w, width - 20)
+    near(h, height - 36)
+    const file = await PDFDocument.load(await toPdf(net, art, 'a4', paper))
+    assert.equal(file.getPageCount(), cols * rows)
+    for (const [n, page] of file.getPages().entries()) {
+      const tile = tiles[n]
+      size(page, width, height)
+      assert.equal(tile.width, width)
+      assert.equal(tile.height, height)
+      const col = n % cols
+      const row = Math.floor(n / cols)
+      near(tile.x - tiles[0].x, col * (w - overlap))
+      near(tile.y - tiles[0].y, row * (h - overlap))
+
+      // Читаем команды PDF в пунктах с началом снизу. Возвращаем линии
+      // в систему координат миниатюры и сравниваем с исходной развёрткой.
+      const ops = inspect(page)
+      const clip = ops.split('W')[0]
+      const corners = [...clip.matchAll(/([\d.]+) ([\d.]+) [ml]/g)]
+      near(Number(corners[0][1]) / pt, side)
+      near(height - Number(corners[0][2]) / pt, top)
+      near(Number(corners[2][1]) / pt, side + w)
+      near(height - Number(corners[2][2]) / pt, top + h)
+      const lines = [...ops.matchAll(/(-?[\d.]+) (-?[\d.]+) m\s+(-?[\d.]+) (-?[\d.]+) l\s+S/g)].map(
+        ([, x, y, x2, y2]) => [
+          Number(x) / pt,
+          height - Number(y) / pt,
+          Number(x2) / pt,
+          height - Number(y2) / pt,
+        ],
+      )
+      for (const [i, [[x, y], [x2, y2]]] of [...net.cuts, ...net.folds].entries()) {
+        const [ax, ay, bx, by] = lines[i]
+        near(ax + tile.x, x)
+        near(ay + tile.y, y)
+        near(bx + tile.x, x2)
+        near(by + tile.y, y2)
+      }
+      const hasLine = (...coords: number[]) =>
+        lines.some((line) => line.every((value, i) => Math.abs(value - coords[i]) < 1e-6))
+      const cross = (x: number, y: number) => {
+        assert.ok(hasLine(x - 1.6, y, x + 1.6, y))
+        assert.ok(hasLine(x, y - 1.6, x, y + 1.6))
+      }
+      for (const y of [top - 3, top + h + 3]) {
+        if (col > 0) cross(side + 5, y)
+        if (col < cols - 1) cross(side + w - 5, y)
+      }
+      for (const x of [side - 3, side + w + 3]) {
+        if (row > 0) cross(x, top + 5)
+        if (row < rows - 1) cross(x, top + h - 5)
+      }
+      assert.ok(hasLine(side, height - 10, side + 50, height - 10))
+    }
+  }
+})
+
+test('custom full-size sheet ignores the tiled paper preference', async () => {
+  const file = await PDFDocument.load(await toPdf(demo, null, 'sheet', 'Letter'))
+  assert.equal(file.getPageCount(), 1)
+  size(file.getPage(0), demo.width + 22, demo.height + 38)
 })

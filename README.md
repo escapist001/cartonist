@@ -13,12 +13,14 @@ Cartonist lets you put a different image on each of 13 panels, fold the box in 3
 
 ## Print a test box
 
-The **Yuzu** box measures 76 × 43 × 125 mm. Laid flat, it needs 252 × 247 mm of paper. To keep those dimensions on a home printer, use **Tiled A4 PDF**. For a smaller sample, **Fit to one A4** shows the new dimensions before you apply them. Undo restores the original size.
+The **Yuzu** box measures 76 × 43 × 125 mm. Its 252 × 247 mm dieline fits on two A4 sheets, one A3 sheet or two US Letter sheets. In **Export**, open **Tiled A4 PDF** and choose your paper. The preview shows how the drawing spans the sheets. Switching paper leaves the box dimensions unchanged.
+
+For a miniature, **Fit to one A4** shows the smaller dimensions before you apply them. Undo restores the original size.
 
 1. Choose a template and enter the width, depth and height in millimetres. Press Enter or leave each field to apply it.
 2. Drag the box to turn it. Click a face to look straight at it, then use the bottom slider to see where each flap goes.
 3. Edit the label and colors. **Upload motif** replaces the shared illustration. To place a different image on each face, open **Images by panel**. Your panel images and measurements carry over when you switch templates.
-4. Open **Dieline** to check the [cut and fold lines](docs/dieline.jpg). Export a full-size PDF or a set of A4 sheets. Print at **100% / Actual size** and measure the 50 mm scale with a ruler.
+4. Open **Dieline** to check the [cut and fold lines](docs/dieline.jpg). Download the PDF, print at **100% / Actual size** and measure the 50 mm scale with a ruler.
 5. Match the crosses on adjacent sheets and tape them together. Cut along solid lines and crease along dashes. Glue the narrow side tab inside the box, fold the small side flaps in and tuck the lids into place.
 
 ## Place artwork on a panel
@@ -51,7 +53,7 @@ I use each crease twice. In the [3D model](docs/assembly.jpg) it acts as a hinge
 | [Parametric net](src/net.ts) | Builds 13 panels, a closed outline of 32 segments and 12 hinges. Tests independently fold the corners into 3D and check that assembled edges meet. |
 | [Folding mechanism](src/stage.ts) | Rotates Three.js groups around the creases, picks faces with a ray and frames the projected outline. Bevels and a procedural fibre texture give the paper its edges and grain. |
 | [Artwork](src/artwork.ts) | Draws each panel with Canvas 2D and renders the same layout at higher resolution for print. The app bundles the fonts and stock artwork. |
-| [Print layout](src/output.ts) | Clips artwork to each polygon and keeps cut and crease paths separate. The A4 planner chooses the orientation that needs fewer sheets and leaves 10 mm of overlap for alignment. |
+| [Print layout](src/output.ts) | Clips artwork to each polygon and keeps cut and crease paths separate. The preview and PDF use the same layout, choosing the orientation that needs fewer sheets and leaving 10 mm of overlap for alignment. |
 | [Single-page fitting](src/fit.ts) | Searches for the largest uniform scale that respects the page margins and size limits, rounding dimensions to millimetres. |
 | [Project files](src/project.ts) | Validates versioned JSON on import and encodes designs without uploads in the URL fragment. |
 

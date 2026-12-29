@@ -1,6 +1,13 @@
 import type { PDFImage } from 'pdf-lib'
 import type { Artwork, Face, Net, Point } from './types.ts'
 
+export type Paper = 'A4' | 'A3' | 'Letter'
+const sizes: Record<Paper, [number, number]> = {
+  A4: [210, 297],
+  A3: [297, 420],
+  Letter: [215.9, 279.4],
+}
+
 const pt = 72 / 25.4
 const side = 10
 const top = 17
@@ -14,19 +21,41 @@ function layout(net: Net, width: number, height: number) {
   const h = height - top - bottom
   const cols = tileCount(net.width, w)
   const rows = tileCount(net.height, h)
-  return { width, height, w, h, cols, rows, pages: cols * rows }
+  return { width, height, w, h, cols, rows, pages: cols * rows, side, top, bottom, overlap }
 }
 
 // Одинаковая ориентация всех листов упрощает сборку. Миллиметр запаса
 // с каждой стороны оставляет целым внешний штрих у границы плитки.
-function a4(net: Net) {
-  const portrait = layout(net, 210, 297)
-  const landscape = layout(net, 297, 210)
+function chooseLayout(net: Net, paper: Paper) {
+  const [short, long] = sizes[paper]
+  const portrait = layout(net, short, long)
+  const landscape = layout(net, long, short)
   return landscape.pages < portrait.pages ? landscape : portrait
 }
 
-export function pageCount(net: Net) {
-  return a4(net).pages
+export function pageCount(net: Net, paper: Paper = 'A4') {
+  return chooseLayout(net, paper).pages
+}
+
+// Центрируем развёртку в общей печатной области. Рамки полных листов
+// отсчитываем от левого верхнего угла развёртки в мм, ось Y идёт вниз.
+function withTiles(net: Net, plan: ReturnType<typeof layout>) {
+  const { width, height, w, h, cols, rows, pages } = plan
+  const stepX = w - overlap
+  const stepY = h - overlap
+  const left = (net.width - w - (cols - 1) * stepX) / 2 - side
+  const firstY = (net.height - h - (rows - 1) * stepY) / 2 - top
+  const tiles = Array.from({ length: pages }, (_, n) => ({
+    x: left + (n % cols) * stepX,
+    y: firstY + Math.floor(n / cols) * stepY,
+    width,
+    height,
+  }))
+  return { ...plan, tiles }
+}
+
+export function printPlan(net: Net, paper: Paper = 'A4') {
+  return withTiles(net, chooseLayout(net, paper))
 }
 
 export function toSvg(net: Net, art: Artwork | null): string {
@@ -70,6 +99,7 @@ export async function toPdf(
   net: Net,
   art: Artwork | null,
   mode: 'sheet' | 'a4',
+  paper: Paper = 'A4',
 ): Promise<Uint8Array<ArrayBuffer>> {
   // Vite берёт ESM-сборку, а Node читает ту же библиотеку как CommonJS.
   const lib = await import('pdf-lib')
@@ -89,11 +119,11 @@ export async function toPdf(
   doc.setTitle('Cartonist - carton dieline at actual size')
   doc.setCreator('Cartonist')
   const font = await doc.embedFont(StandardFonts.Helvetica)
-  const tiles =
+  const plan =
     mode === 'a4'
-      ? a4(net)
-      : layout(net, Math.max(170, net.width + 2 * side + 2), net.height + top + bottom + 2)
-  const { width, height, w, h, rows, cols, pages } = tiles
+      ? printPlan(net, paper)
+      : withTiles(net, layout(net, Math.max(170, net.width + 2 * side + 2), net.height + top + bottom + 2))
+  const { width, height, w, h, rows, cols, pages } = plan
   const ink = rgb(0.13, 0.15, 0.19)
   const cut = rgb(0.78, 0.24, 0.16)
   const fold = rgb(0.09, 0.35, 0.67)
@@ -106,12 +136,12 @@ export async function toPdf(
     }
   }
 
-  for (let n = 0; n < pages; n++) {
+  for (const [n, tile] of plan.tiles.entries()) {
     const col = n % cols,
       row = Math.floor(n / cols)
     const page = doc.addPage([width * pt, height * pt])
-    const dx = side + (w - net.width + (cols - 1) * (w - overlap)) / 2 - col * (w - overlap)
-    const dy = top + (h - net.height + (rows - 1) * (h - overlap)) / 2 - row * (h - overlap)
+    const dx = -tile.x
+    const dy = -tile.y
     // Все размеры в миллиметрах, начало в левом верхнем углу.
     const xy = (x: number, y: number) => ({ x: x * pt, y: (height - y) * pt })
     const line = (a: Point, b: Point, color = ink, dashed = false) =>
@@ -170,7 +200,7 @@ export async function toPdf(
     }
     label('CARTONIST', side, 10, 10)
     label(`${+net.width.toFixed(2)} x ${+net.height.toFixed(2)} mm`, side + 30, 10)
-    if (pages > 1) label('Overlap 10 mm', side + 68, 10)
+    if (pages > 1) label(`Overlap ${overlap} mm`, side + 68, 10)
     label(`Row ${row + 1}/${rows}   Col ${col + 1}/${cols}     ${n + 1}/${pages}`, width - side - 45, 10)
     const y = height - 10
     line([side, y], [side + 50, y])
