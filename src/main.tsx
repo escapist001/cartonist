@@ -44,6 +44,8 @@ import type { Paper } from './output.ts'
 import { printArt, picture, upload, font } from './artwork.ts'
 import { pageCount, toSvg, toPdf } from './output.ts'
 import { Viewport } from './Viewport.tsx'
+import { Editions, EditionsButton } from './Editions.tsx'
+import { printDensity, updateEdition } from './editions.ts'
 import './style.css'
 
 function read(key: string) {
@@ -147,7 +149,8 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
   const [format, choose] = useState<'a4' | 'sheet' | 'svg' | 'png' | 'json'>('a4')
   const [paper, setPaper] = useState<Paper>('A4')
   const [printArtwork, print] = useState(true)
-  const [modal, open] = useState<'export' | 'share' | 'guide' | 'quality' | null>(null)
+  const [modal, open] = useState<'export' | 'share' | 'guide' | 'quality' | 'editions' | null>(null)
+  const pendingEditions = useRef(new URLSearchParams(location.search).get('view') === 'editions')
   const projectFile = useRef<HTMLInputElement>(null),
     artFile = useRef<HTMLInputElement>(null)
   const [img, setImg] = useState<HTMLImageElement | null>(null)
@@ -243,6 +246,13 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
     }
   }, [p, permanent])
   function close() {
+    if (modal === 'editions') {
+      const url = new URL(location.href)
+      if (url.searchParams.get('view') === 'editions') {
+        url.searchParams.delete('view')
+        history.replaceState(history.state, '', url.href)
+      }
+    }
     open(null)
     warn('')
   }
@@ -255,7 +265,7 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
     if (location.hash) history.replaceState(null, '', location.pathname + location.search)
   }
   function patch(values: Partial<Project>, key = '') {
-    change({ ...p, ...values }, key)
+    change(updateEdition({ ...p, ...values }), key)
   }
   function travel(forward: boolean) {
     const src = forward ? redo : undo,
@@ -305,7 +315,7 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
         if (!blob) throw Error()
         download(blob, name + '.png')
       } else {
-        const layers = printArtwork ? printArt(p, net, img, 11.82, images) : null
+        const layers = printArtwork ? printArt(p, net, img, printDensity, images) : null
         if (format === 'svg')
           download(new Blob([toSvg(net, layers)], { type: 'image/svg+xml' }), name + '.svg')
         else
@@ -384,6 +394,13 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
   )
   const damaged = net.panels.find(({ id }) => unreadable.includes(p.panels?.[id]?.src ?? ''))
   const missing = damaged || !!missingMotif
+  useEffect(() => {
+    // Ссылка открывает рабочий макет. Сначала дожидаемся всех текстур,
+    // чтобы в тираже не мелькали варианты без пользовательских картинок.
+    if (!pendingEditions.current || !art || missing || modal || loading || editing) return
+    pendingEditions.current = false
+    open('editions')
+  }, [art, missing, modal, loading, editing])
   const pages = pageCount(net, paper)
   const fit = useMemo(() => fitPaper(p, paper), [net, paper])
   const end = () => {
@@ -507,6 +524,12 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
                 </button>
               ))}
             </div>
+            <EditionsButton
+              project={p}
+              t={t}
+              disabled={!art || !!missing || loading}
+              onClick={() => open('editions')}
+            />
           </section>
           <section>
             <div className="row">
@@ -607,7 +630,7 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
                   <input
                     maxLength={textLimits[k]}
                     value={p[k]}
-                    onChange={(e) => patch({ [k]: e.target.value }, k)}
+                    onChange={(e) => patch({ [k]: e.target.value.replace(/[\u0000-\u001f]/g, '') }, k)}
                   />
                 </label>
               ))}
@@ -710,6 +733,27 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
           }}
         />
       )}
+      {modal === 'editions' && (
+        <Editions
+          project={p}
+          net={net}
+          motif={img}
+          images={images}
+          t={t}
+          ru={ru}
+          paper={paper}
+          download={download}
+          close={close}
+          apply={(next, stock) => {
+            change(next)
+            setPaper(stock)
+            close()
+            notify(
+              t('Series saved. Undo to restore the previous design.', 'Тираж сохранён. Отмена вернёт прежний макет.'),
+            )
+          }}
+        />
+      )}
       {modal === 'quality' && (
         <Dialog close={close} title={t('Print quality', 'Качество печати')}>
           <PrintQuality project={p} images={images} net={net} art={art} t={t} edit={edit}
@@ -727,8 +771,8 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
             <>
               <p>
                 {t(
-                  'Your images stay on this device. Send a project file to share all the artwork and measurements together.',
-                  'Картинки остаются на устройстве. Чтобы передать их вместе с размерами, сохрани файл проекта.',
+                  'Your images stay on this device. Share a project file to include the artwork, dimensions and any saved editions.',
+                  'Картинки остаются на устройстве. Файл проекта сохранит их вместе с размерами и всем тиражом.',
                 )}
               </p>
               <button
@@ -745,10 +789,15 @@ function App({ initial, loadFailed }: { initial: Project; loadFailed: boolean })
           ) : (
             <>
               <p>
-                {t(
-                  'Anyone with this link can open and edit a copy. The link includes all label text.',
-                  'По ссылке откроется редактируемая копия со всеми надписями.',
-                )}
+                {p.editions
+                  ? t(
+                      'This link shows the current box only. Send a project file to include the full series.',
+                      'По ссылке откроется только текущая коробка. Чтобы передать весь тираж, отправь файл проекта.',
+                    )
+                  : t(
+                      'Anyone with this link can open and edit a copy. The link includes all label text.',
+                      'По ссылке откроется редактируемая копия со всеми надписями.',
+                    )}
               </p>
               <input
                 aria-label={t('Project URL', 'Ссылка на проект')}

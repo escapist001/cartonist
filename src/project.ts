@@ -1,4 +1,6 @@
 import { makeNet } from './net.ts'
+import { textLimits, validEditions, type Edition } from './editions.ts'
+export { textLimits } from './editions.ts'
 import type { Face, Size } from './types.ts'
 export const templates = [
   {
@@ -50,6 +52,8 @@ export type Placement = {
 export type Project = Size &
   (typeof templates)[number] & {
     template: number
+    editions?: Edition[]
+    activeEdition?: number
     scale: number
     image?: string
     panels?: Partial<Record<Face, Placement>>
@@ -60,7 +64,6 @@ export const maxImageLength = 2_900_000
 export const maxProjectBytes = 42_000_000
 const faces = new Set<string>(makeNet(start).panels.map(({ id }) => id))
 export const limits = { w: [28, 155], d: [18, 110], h: [50, 245], scale: [50, 145] } as const
-export const textLimits = { title: 22, brand: 34, sub: 45, note: 45 }
 export function normalize(key: keyof typeof limits, x: number) {
   const [a, b] = limits[key]
   return Math.round(Math.max(a, Math.min(b, Number.isFinite(x) ? x : start[key])))
@@ -98,6 +101,20 @@ export function parseProject(input: string): Project | null {
     if (!x || (x.version !== 1 && x.version !== 2) || !Number.isInteger(x.template) || !templates[x.template])
       return null
     const saved: Project = { ...start, template: x.template }
+    if (x.editions !== undefined) {
+      if (!validEditions(x.editions)) return null
+      saved.editions = x.editions
+    }
+    if (x.activeEdition !== undefined) {
+      if (
+        !saved.editions ||
+        !Number.isInteger(x.activeEdition) ||
+        x.activeEdition < 0 ||
+        x.activeEdition >= saved.editions.length
+      )
+        return null
+      saved.activeEdition = x.activeEdition
+    }
     for (const k of Object.keys(textLimits) as (keyof typeof textLimits)[]) {
       if (typeof x[k] !== 'string' || x[k].length > textLimits[k] || /[\u0000-\u001F]/.test(x[k])) return null
       saved[k] = x[k]
@@ -144,7 +161,11 @@ export function toHash(project: Project) {
   if (hasImages(project)) throw Error('Use a project file for uploaded images')
   return (
     'c1.' +
-    btoa(String.fromCharCode(...new TextEncoder().encode(serialize(project))))
+    btoa(
+      String.fromCharCode(
+        ...new TextEncoder().encode(serialize({ ...project, editions: undefined, activeEdition: undefined })),
+      ),
+    )
       .replaceAll('+', '-')
       .replaceAll('/', '_')
       .replaceAll('=', '')
@@ -157,7 +178,7 @@ export function fromHash(hash: string) {
     const project = parseProject(
       new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(x, (c) => c.charCodeAt(0))),
     )
-    return project && hasImages(project) ? null : project
+    return project && (hasImages(project) || project.editions) ? null : project
   } catch {
     return null
   }

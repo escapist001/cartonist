@@ -11,6 +11,16 @@
 
 Cartonist lets you put a different image on each of 13 panels, fold the box in 3D and print a full-size paper prototype at home. I used the same millimetre coordinates for the hinges in Three.js and the fold lines in the PDF, so an edit to the lid changes both views.
 
+## Print a series
+
+[Open Editions](https://escapist001.github.io/cartonist/?view=editions) to try three tea blends on the same carton. Pick a box to change its label, palette, copy count or print order. Download the lineup as a PNG or print the numbered PDF at **100%**.
+
+[![Yuzu, Yuzu Mint and Yuzu Noir in the exported collection image](docs/editions.jpg)](https://escapist001.github.io/cartonist/?view=editions)
+
+Start from the [sample CSV](docs/editions.csv) or import your own UTF-8 file up to 64 KB. Only the `title` column is required. Use `#RRGGBB` for colors and 1–25 for `copies`. One batch holds up to 12 designs and 72 sheets. Large boxes may fit fewer designs.
+
+All variants share the dimensions and artwork. Check the preview for images covering a label. **Save & apply design** opens the selected box and saves the series in one undo step. Share the project file for the whole series or a link for the selected design.
+
 ## Print a test box
 
 The **Yuzu** box measures 76 × 43 × 125 mm. Its 252 × 247 mm dieline fits on two A4 sheets, one A3 sheet or two US Letter sheets. In **Export**, open **Tiled A4 PDF** and choose your paper. The preview shows how the drawing spans the sheets. Switching paper leaves the box dimensions unchanged.
